@@ -1,3 +1,99 @@
+"""Pré-processamento e agregação diária do consumo residencial de energia.
+
+A base original possui resolução nominal de um minuto. Como os timestamps são
+locais e não carregam informação explícita de fuso horário, registros que
+compartilham o mesmo minuto são preservados e sinalizados como ambíguos, em
+vez de serem removidos automaticamente (por exemplo, em uma transição de
+horário de verão).
+"""
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+EXPECTED_MINUTES_PER_DAY = 1440
+REQUIRED_RAW_COLUMNS = {"Date", "Time", "Global_active_power"}
+REQUIRED_PREPARED_COLUMNS = {"datetime", "Global_active_power"}
+
+DAILY_COLUMNS = [
+    "date",
+    "consumption_kwh",
+    "valid_measurements",
+    "coverage",
+    "data_quality",
+    "unique_timestamps",
+    "duplicate_measurements",
+    "missing_minutes",
+]
+
+
+def _require_columns(df: pd.DataFrame, required: set[str], context: str) -> None:
+    """Falha com uma mensagem clara quando faltam colunas obrigatórias."""
+    missing = sorted(required.difference(df.columns))
+    if missing:
+        raise ValueError(
+            f"Colunas obrigatórias ausentes em {context}: {', '.join(missing)}"
+        )
+
+
+def load_raw_data(file_path: str | Path) -> pd.DataFrame:
+    """Carrega o arquivo bruto da UCI (separador ';' e ausências marcadas '?')."""
+    path = Path(file_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Arquivo de dados não encontrado: {path}")
+
+    return pd.read_csv(
+        path,
+        sep=";",
+        na_values="?",
+        low_memory=False,
+    )
+
+
+def prepare_data(df: pd.DataFrame) -> pd.DataFrame:
+    """Valida e prepara as medições em nível de minuto.
+
+    Regras:
+    - exige Date, Time e Global_active_power;
+    - converte data/hora e potência para tipos utilizáveis;
+    - remove registros sem timestamp válido, potência ausente/não finita ou
+      potência negativa;
+    - normaliza os timestamps para a resolução de minuto;
+    - preserva timestamps repetidos, pois sem fuso horário não é possível
+      distinguir com segurança duplicatas de importação de horas repetidas
+      em transições de horário de verão.
+
+    Um resumo das linhas removidas e dos timestamps repetidos fica disponível
+    em ``prepared.attrs['quality_audit']``.
+    """
+    _require_columns(df, REQUIRED_RAW_COLUMNS, "dados brutos")
+
+    prepared = df.copy()
+
+    date_text = prepared["Date"].astype("string").str.strip()
+    time_text = prepared["Time"].astype("string").str.strip()
+    datetime_text = date_text.str.cat(time_text, sep=" ")
+    parsed_datetime = pd.to_datetime(
+        datetime_text,
+        format="%d/%m/%Y %H:%M:%S",
+        errors="coerce",
+    )
+
+    power = pd.to_numeric(
+        prepared["Global_active_power"],
+        errors="coerce",
+    )
+    power_values = power.to_numpy(dtype="float64", na_value=np.nan)
+    valid_power = np.isfinite(power_values) & (power_values >= 0)
+    valid_datetime = parsed_datetime.notna().to_numpy()
+    valid_record = valid_datetime & valid_power
+
+    audit = {
+        "raw_records": int(len(prepared)),
+        "invalid_datetime_records": int((~valid_datetime).sum()),
+        "invalid_power_records": int((valid_datetime & ~valid_power).sum()),
+        "removed_records": int((~valid_record).sum()),
     }
 
     prepared = prepared.loc[valid_record].copy()
