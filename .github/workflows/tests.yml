@@ -48,3 +48,6 @@ jobs:
 
       - name: Executar testes
         run: python -m pytest tests/ -q
+
+      - name: Teste de integração do experimento com o CSV versionado
+        run: python run_experiments.py --runs 2 --anomalies 5 --seed 42
