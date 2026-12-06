@@ -107,27 +107,52 @@ def prepare_data(df: pd.DataFrame) -> pd.DataFrame:
     )
     prepared.attrs["quality_audit"] = audit
 
+    # Guarda o calendário antes de remover medições sem potência.
+    valid_calendar_timestamps = parsed_datetime.loc[parsed_datetime.notna()]
+    if valid_calendar_timestamps.empty:
+        calendar_dates = []
+    else:
+        calendar_dates = pd.date_range(
+            valid_calendar_timestamps.min().normalize(),
+            valid_calendar_timestamps.max().normalize(),
+            freq="D",
+        ).date.tolist()
+    prepared.attrs["calendar_dates"] = calendar_dates
+
     return prepared
 
 
 def calculate_daily_consumption(df: pd.DataFrame) -> pd.DataFrame:
-    """Agrega as medições por data e calcula indicadores de qualidade.
+    """Agrega medições e preserva todas as datas do intervalo observado.
 
-    ``valid_measurements`` conta registros válidos recebidos. Já
-    ``unique_timestamps`` conta minutos distintos, após normalização para
-    minuto. A cobertura usa minutos distintos e é limitada a 100%.
-
-    Um dia só é ``complete`` quando contém exatamente 1.440 minutos distintos
-    e nenhum timestamp repetido. Dias incompletos ou com timestamps ambíguos
-    recebem ``partial`` e, assim, são ignorados pelos detectores que já filtram
-    por ``data_quality == 'complete'``.
-
-    Registros repetidos são preservados no somatório de energia. Isso evita
-    descartar automaticamente uma possível hora repetida por horário de verão;
-    o dia, porém, fica marcado como parcial para não entrar silenciosamente na
-    detecção estatística.
+    Dias sem qualquer medição válida permanecem na saída como parciais, com
+    consumo ausente (NaN), cobertura zero e 1.440 minutos ausentes. Eles não
+    são interpretados como dias de consumo zero.
     """
     _require_columns(df, REQUIRED_PREPARED_COLUMNS, "dados preparados")
+
+    # Usa o calendário capturado antes da filtragem da potência. Para entradas
+    # preparadas manualmente, deriva o intervalo dos timestamps disponíveis.
+    calendar_dates = df.attrs.get("calendar_dates")
+    if calendar_dates:
+        date_values = pd.to_datetime(
+            pd.Series(calendar_dates),
+            errors="coerce",
+        ).dropna()
+    else:
+        date_values = pd.to_datetime(
+            df["datetime"],
+            errors="coerce",
+        ).dropna()
+
+    if date_values.empty:
+        return pd.DataFrame(columns=DAILY_COLUMNS)
+
+    calendar_index = pd.date_range(
+        date_values.min().normalize(),
+        date_values.max().normalize(),
+        freq="D",
+    ).date
 
     data = df[["datetime", "Global_active_power"]].copy()
     data["datetime"] = pd.to_datetime(data["datetime"], errors="coerce")
@@ -148,22 +173,33 @@ def calculate_daily_consumption(df: pd.DataFrame) -> pd.DataFrame:
     data = data.loc[valid].copy()
 
     if data.empty:
-        return pd.DataFrame(columns=DAILY_COLUMNS)
+        daily = pd.DataFrame(
+            columns=[
+                "consumption_kwh",
+                "valid_measurements",
+                "unique_timestamps",
+            ],
+            index=pd.Index([], name="date"),
+        )
+    else:
+        data["datetime"] = data["datetime"].dt.floor("min")
+        data["date"] = data["datetime"].dt.date
+        data["energy_kwh"] = data["Global_active_power"] / 60.0
 
-    data["datetime"] = data["datetime"].dt.floor("min")
-    data["date"] = data["datetime"].dt.date
-    data["energy_kwh"] = data["Global_active_power"] / 60.0
-
-    daily = (
-        data.groupby("date", sort=True)
-        .agg(
+        daily = data.groupby("date", sort=True).agg(
             consumption_kwh=("energy_kwh", "sum"),
             valid_measurements=("Global_active_power", "size"),
             unique_timestamps=("datetime", "nunique"),
         )
-        .reset_index()
-    )
 
+    daily = daily.reindex(calendar_index)
+    daily.index.name = "date"
+    daily["valid_measurements"] = (
+        daily["valid_measurements"].fillna(0).astype(int)
+    )
+    daily["unique_timestamps"] = (
+        daily["unique_timestamps"].fillna(0).astype(int)
+    )
     daily["duplicate_measurements"] = (
         daily["valid_measurements"] - daily["unique_timestamps"]
     )
@@ -180,9 +216,8 @@ def calculate_daily_consumption(df: pd.DataFrame) -> pd.DataFrame:
     )
     daily["data_quality"] = np.where(is_complete, "complete", "partial")
 
-    # Mantém a ordem das colunas antigas e acrescenta os novos diagnósticos.
-    return daily[DAILY_COLUMNS]
-
+    # Datas sem valores válidos ficam com consumption_kwh = NaN.
+    return daily.reset_index()[DAILY_COLUMNS]
 
 def process_dataset(
     input_path: str | Path,

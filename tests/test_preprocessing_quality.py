@@ -154,3 +154,52 @@ def test_calculation_rejects_negative_and_non_finite_power_even_if_not_prepared(
     assert daily.iloc[0]["valid_measurements"] == 1
     assert daily.iloc[0]["consumption_kwh"] == pytest.approx(1 / 60)
     assert daily.iloc[0]["data_quality"] == "partial"
+
+
+
+def test_day_with_no_valid_power_is_preserved_as_partial():
+    raw = make_raw_day(n=1440, start="2007-01-01")
+    raw["Global_active_power"] = "?"
+
+    prepared = prepare_data(raw)
+    assert prepared.empty
+    daily = calculate_daily_consumption(prepared)
+
+    assert len(daily) == 1
+    row = daily.iloc[0]
+    assert row["date"] == pd.Timestamp("2007-01-01").date()
+    assert pd.isna(row["consumption_kwh"])
+    assert row["valid_measurements"] == 0
+    assert row["unique_timestamps"] == 0
+    assert row["duplicate_measurements"] == 0
+    assert row["missing_minutes"] == 1440
+    assert row["coverage"] == pytest.approx(0.0)
+    assert row["data_quality"] == "partial"
+
+
+def test_calendar_days_missing_from_input_rows_are_added_as_partial():
+    first = pd.DataFrame(
+        {
+            "datetime": pd.to_datetime(["2007-01-01 00:00:00"]),
+            "Global_active_power": [1.0],
+        }
+    )
+    third = pd.DataFrame(
+        {
+            "datetime": pd.to_datetime(["2007-01-03 00:00:00"]),
+            "Global_active_power": [1.0],
+        }
+    )
+    prepared = pd.concat([first, third], ignore_index=True)
+    daily = calculate_daily_consumption(prepared)
+
+    assert daily["date"].astype(str).tolist() == [
+        "2007-01-01",
+        "2007-01-02",
+        "2007-01-03",
+    ]
+    missing_day = daily.iloc[1]
+    assert pd.isna(missing_day["consumption_kwh"])
+    assert missing_day["valid_measurements"] == 0
+    assert missing_day["coverage"] == pytest.approx(0.0)
+    assert missing_day["data_quality"] == "partial"
