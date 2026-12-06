@@ -30,9 +30,13 @@ class DatasetDownloadError(RuntimeError):
 def _validate_raw_file(
     path: Path,
     *,
-    expected_rows: int = EXPECTED_DATA_ROWS,
-    min_size: int = MIN_RAW_FILE_BYTES,
+    expected_rows: int | None = None,
+    min_size: int | None = None,
 ) -> int:
+    if expected_rows is None:
+        expected_rows = EXPECTED_DATA_ROWS
+    if min_size is None:
+        min_size = MIN_RAW_FILE_BYTES
     if not path.is_file():
         raise DatasetDownloadError(f"Arquivo não encontrado: {path}")
     if path.stat().st_size < min_size:
