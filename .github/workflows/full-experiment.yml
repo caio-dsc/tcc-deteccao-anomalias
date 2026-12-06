@@ -160,5 +160,7 @@ jobs:
             echo "Nenhuma saída nova para versionar."
           else
             git commit -m "Adiciona CSV diário e resultados experimentais da UCI"
-            git push origin HEAD:improvements/project-quality
+            git fetch origin improvements/project-quality
+            git rebase FETCH_HEAD
+            git push origin HEAD:refs/heads/improvements/project-quality
           fi
