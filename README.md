@@ -214,6 +214,8 @@ Os resultados são gravados em:
 - `results/resultados_por_execucao.csv`: métricas de cada método em cada rodada;
 - `results/resultados.csv`: média e desvio-padrão das métricas por configuração.
 
+A auditoria da base UCI e os resultados finais das 30 rodadas estão documentados em [docs/resultados-experimentais-30-rodadas.md](docs/resultados-experimentais-30-rodadas.md).
+
 A página **Avaliação dos Detectores** executa uma rodada com parâmetros interativos e apresenta as matrizes de confusão, métricas e anomalias inseridas.
 
 ## Métricas
