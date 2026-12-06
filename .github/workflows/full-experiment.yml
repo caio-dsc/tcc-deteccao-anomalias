@@ -80,6 +80,10 @@ jobs:
 
           complete = int(daily["data_quality"].eq("complete").sum())
           partial = int(daily["data_quality"].eq("partial").sum())
+          no_measurement_days = int(daily["valid_measurements"].eq(0).sum())
+          valid_measurements = int(daily["valid_measurements"].sum())
+          unique_timestamps = int(daily["unique_timestamps"].sum())
+          duplicate_measurements = int(daily["duplicate_measurements"].sum())
           first_date = str(daily["date"].min())
           last_date = str(daily["date"].max())
           with raw_path.open("rb") as raw_file:
@@ -100,6 +104,10 @@ jobs:
               f"- Dias no CSV diário: {len(daily):,}",
               f"- Dias completos: {complete:,}",
               f"- Dias parciais/ambíguos: {partial:,}",
+              f"- Dias sem nenhuma medição válida: {no_measurement_days:,}",
+              f"- Medições válidas para consumo diário: {valid_measurements:,}",
+              f"- Timestamps distintos processados: {unique_timestamps:,}",
+              f"- Registros com timestamp repetido: {duplicate_measurements:,}",
               f"- Primeiro dia: {first_date}",
               f"- Último dia: {last_date}",
               f"- Tamanho do arquivo bruto: {raw_path.stat().st_size:,} bytes",
