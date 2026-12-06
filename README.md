@@ -151,10 +151,17 @@ pip install -r requirements-freeze.txt
 
 ## Obtenção e processamento dos dados
 
-1. Acesse o [dataset na UCI](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption).
-2. Baixe e extraia `household_power_consumption.txt`.
-3. Coloque o arquivo em `data/raw/household_power_consumption.txt`.
-4. Na raiz do repositório, execute:
+1. Baixe e valide automaticamente o arquivo oficial:
+
+```bash
+python scripts/download_uci_dataset.py
+```
+
+O script obtém o ZIP diretamente da UCI, verifica o cabeçalho e a quantidade de 2.075.259 medições e extrai somente household_power_consumption.txt para data/raw/. O diretório bruto é ignorado pelo Git e não será enviado ao repositório.
+
+Também é possível baixar o arquivo manualmente na [página oficial da UCI](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption).
+
+2. Na raiz do repositório, execute:
 
 ```bash
 python process_data.py
