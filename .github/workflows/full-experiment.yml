@@ -116,7 +116,12 @@ jobs:
               "",
               "## Resultados agregados",
               "",
-              summary.to_markdown(index=False),
+              "| " + " | ".join(summary.columns) + " |",
+              "| " + " | ".join(["---"] * len(summary.columns)) + " |",
+              *[
+                  "| " + " | ".join(str(value) for value in row) + " |"
+                  for row in summary.itertuples(index=False, name=None)
+              ],
               "",
               "As métricas representam avaliação com anomalias sintéticas; não são validação de eventos reais rotulados.",
               "",
