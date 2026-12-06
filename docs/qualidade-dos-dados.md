@@ -30,6 +30,12 @@ timestamp repetido. Os demais dias são classificados como `partial`. A soma de
 energia dos registros válidos é mantida, mas dias parciais/ambíguos não entram
 nos detectores.
 
+O calendário diário é preservado entre a primeira e a última data observada,
+inclusive quando uma data não possui nenhuma medição válida. Nesses dias,
+`valid_measurements` e `unique_timestamps` são zero, `coverage` é zero,
+`missing_minutes` é 1.440 e `consumption_kwh` permanece ausente (`NaN`).
+A ausência de dados não é convertida em consumo igual a zero.
+
 ## Consumo diário
 
 A potência ativa média em kW é dividida por 60 para obter a energia de cada
