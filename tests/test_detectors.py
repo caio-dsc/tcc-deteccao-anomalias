@@ -76,8 +76,8 @@ def test_iqr_uses_reference_distribution_not_test_outliers():
 
     expected_q1 = calibration["consumption_kwh"].quantile(0.25)
     expected_q3 = calibration["consumption_kwh"].quantile(0.75)
-    assert (out["iqr_q1"] == pytest.approx(expected_q1)).all()
-    assert (out["iqr_q3"] == pytest.approx(expected_q3)).all()
+    assert np.allclose(out["iqr_q1"].to_numpy(), expected_q1)
+    assert np.allclose(out["iqr_q3"].to_numpy(), expected_q3)
     assert out["anomaly_iqr"].tolist() == [True, True]
 
 
