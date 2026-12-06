@@ -31,6 +31,9 @@ def _prepare_output(df: pd.DataFrame) -> pd.DataFrame:
         raise ValueError("consumption_kwh contém valores não finitos.")
     if (out["consumption_kwh"] < 0).any():
         raise ValueError("consumption_kwh não pode conter valores negativos.")
+    # Picos e quedas podem gerar valores fracionários, mesmo quando a entrada
+    # original foi carregada como inteiro.
+    out["consumption_kwh"] = out["consumption_kwh"].astype(float)
     return out
 
 
@@ -131,6 +134,7 @@ def inject_anomalies(
         raise ValueError("consumption_kwh deve conter apenas números finitos.")
     if (out["consumption_kwh"] < 0).any():
         raise ValueError("consumption_kwh não pode conter valores negativos.")
+    out["consumption_kwh"] = out["consumption_kwh"].astype(float)
 
     out[label_col] = 0
     out[type_col] = pd.NA
