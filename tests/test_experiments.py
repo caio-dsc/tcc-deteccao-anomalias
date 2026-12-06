@@ -38,7 +38,7 @@ def test_repeated_experiment_uses_same_test_set_for_every_detector():
 
 
 def test_experiment_rejects_one_run_because_variability_needs_repetition():
-    with pytest.raises(ValueError, match="maior ou igual a 2"):
+    with pytest.raises(ValueError, match="igual ou maior que 2"):
         run_experiments(_make_daily_data(), n_runs=1, n_anomalies=5)
 
 
