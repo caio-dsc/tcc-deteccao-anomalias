@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: uci-full-experiment-${{ github.ref }}
@@ -149,3 +149,16 @@ jobs:
             reports/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Versionar CSV diário e relatórios no Pull Request
+        if: github.ref == 'refs/heads/improvements/project-quality'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/processed/consumo_diario.csv reports/
+          if git diff --cached --quiet; then
+            echo "Nenhuma saída nova para versionar."
+          else
+            git commit -m "Adiciona CSV diário e resultados experimentais da UCI"
+            git push origin HEAD:improvements/project-quality
+          fi
