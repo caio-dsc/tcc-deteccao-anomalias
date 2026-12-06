@@ -159,9 +159,11 @@ def detect_iqr(
     lower = q1 - k * iqr
     upper = q3 + k * iqr
 
-    result[["iqr_q1", "iqr_q3", "iqr_value", "iqr_lower", "iqr_upper"]] = [
-        q1, q3, iqr, lower, upper
-    ]
+    result["iqr_q1"] = q1
+    result["iqr_q3"] = q3
+    result["iqr_value"] = iqr
+    result["iqr_lower"] = lower
+    result["iqr_upper"] = upper
     valid = _complete_mask(result)
     out_of_bounds = result["consumption_kwh"].lt(lower) | result[
         "consumption_kwh"
