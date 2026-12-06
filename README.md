@@ -1,103 +1,126 @@
 # Detecção de Anomalias no Consumo Diário de Energia Elétrica
 
-Protótipo acadêmico desenvolvido em Python para analisar séries temporais de consumo residencial de energia elétrica e sinalizar observações que se afastam do comportamento histórico.
+Protótipo acadêmico em Python para processar séries temporais de consumo residencial de energia elétrica, sinalizar observações atípicas e comparar métodos estatísticos interpretáveis.
 
-**Status:** protótipo funcional. Os três detectores estatísticos estão implementados; a validação experimental e a robustez da comparação entre métodos continuam em evolução.
+**Status:** protótipo funcional. O processamento, os três detectores estatísticos, o dashboard e a avaliação experimental estão implementados. A validação com anomalias reais rotuladas permanece como trabalho futuro.
 
-- **Demonstração on-line:** [abrir aplicação no Streamlit](https://tcc-deteccao-anomalias-cdsc.streamlit.app/)
+- **Demonstração:** [abrir o dashboard no Streamlit](https://tcc-deteccao-anomalias-cdsc.streamlit.app/)
 - **Dataset:** [Individual Household Electric Power Consumption — UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption)
 
-> Os alertas representam candidatos a anomalia. Eles não confirmam, por si só, desperdício de energia, falha elétrica ou erro de medição.
+> Os alertas são candidatos a anomalia. Não confirmam, isoladamente, desperdício de energia, falha elétrica ou erro de medição.
 
-## 1. Visão geral
+## Visão geral
 
-O projeto processa medições de potência ativa registradas em intervalos de um minuto, agrega os valores em consumo diário (kWh) e aplica métodos estatísticos interpretáveis para identificar possíveis comportamentos atípicos.
+O sistema transforma medições de potência ativa, registradas nominalmente a cada minuto, em consumo diário (kWh). Em seguida, aplica detectores estatísticos e apresenta os resultados em uma aplicação Streamlit.
 
-A aplicação Streamlit está organizada em duas áreas principais:
+O dashboard possui duas páginas:
 
-1. **Análise histórica:** visualização do consumo diário, seleção do período, escolha do detector e apresentação dos dias sinalizados.
-2. **Avaliação experimental:** injeção controlada de anomalias sintéticas, comparação das previsões com os rótulos gerados e cálculo de métricas.
+1. **Análise histórica:** série temporal, seleção de período, configuração do detector, alertas e exportação dos alertas em CSV.
+2. **Avaliação experimental:** injeção controlada de anomalias sintéticas, comparação dos detectores nas mesmas observações e cálculo de métricas.
 
-### Métodos implementados
+## Métodos implementados
 
-| Método | Funcionamento | Parâmetros principais |
+| Método | Descrição | Parâmetros |
 |---|---|---|
-| Z-score em janela móvel | Compara o consumo atual com a média e o desvio-padrão das observações anteriores. | Tamanho da janela e limiar absoluto do Z-score. |
-| Intervalo interquartil (IQR) | Sinaliza valores fora das cercas de Tukey, calculadas a partir dos quartis. | Fator `k` (padrão usual: 1,5). |
-| Desvio relativo à média móvel | Compara o consumo atual com a média das observações anteriores por meio de um desvio relativo. | Tamanho da janela e limiar relativo. |
+| Z-score em janela móvel | Compara o consumo observado com a média e o desvio-padrão das observações completas anteriores. | Janela e limiar absoluto. |
+| Intervalo interquartil (IQR) | Sinaliza valores abaixo ou acima das cercas de Tukey. | Fator (k). |
+| Desvio relativo à média móvel | Compara o consumo observado com a média das observações completas anteriores. | Janela e limiar relativo. |
 
-Os métodos móveis utilizam observações anteriores e exigem histórico suficiente para produzir uma referência. Dias classificados como parciais não participam da detecção.
+As janelas móveis contam observações classificadas como completas; dias parciais não ocupam posições na janela. Os detectores aceitam uma série de referência separada da série avaliada, permitindo avaliar dados alterados sem contaminar o histórico estatístico.
 
-### Avaliação com anomalias sintéticas
+O projeto também contém um detector complementar Isolation Forest. Ele não integra a comparação estatística principal descrita neste momento.
 
-Como o dataset não fornece rótulos confiáveis de anomalias reais, o projeto disponibiliza um procedimento de injeção artificial. Na implementação atual:
+## Dados e qualidade do pré-processamento
 
-- a seleção ocorre entre dias completos elegíveis;
-- a semente aleatória permite reproduzir a seleção;
-- a intensidade `moderate` multiplica os consumos selecionados por `1,3` (aumento) ou `0,7` (redução);
-- a intensidade `strong` utiliza os fatores `2,0` (aumento) e `0,25` (redução).
+O dataset da UCI contém medições de uma residência e deve ser baixado separadamente. O arquivo bruto não é versionado no GitHub.
 
-A avaliação calcula precisão, revocação, F1-score e taxa de falsos positivos (FPR), além das contagens da matriz de confusão.
+O pré-processamento:
 
-## 2. Tecnologias
+- valida as colunas de data, horário e potência ativa;
+- remove registros com data/hora inválida, potência ausente, não finita ou negativa;
+- mantém potência igual a zero como medição válida;
+- normaliza timestamps para a resolução de minuto;
+- calcula o consumo diário em kWh;
+- identifica timestamps repetidos sem removê-los automaticamente;
+- classifica como completos somente os dias com 1.440 timestamps distintos e sem repetição.
+
+Timestamps repetidos são preservados porque o dataset não fornece o fuso horário/offset de cada registro. Assim, não é possível distinguir com certeza uma duplicata de ingestão de uma hora repetida por transição de horário de verão. Dias com timestamp repetido são marcados como parciais/ambíguos e não participam dos detectores.
+
+### Colunas do CSV processado
+
+O arquivo `data/processed/consumo_diario.csv` contém:
+
+| Coluna | Descrição |
+|---|---|
+| `date` | Data do registro diário. |
+| `consumption_kwh` | Consumo diário calculado em kWh. |
+| `valid_measurements` | Quantidade de medições válidas recebidas no dia. |
+| `coverage` | Proporção de minutos distintos em relação a 1.440, limitada a 100%. |
+| `data_quality` | `complete` ou `partial`. |
+| `unique_timestamps` | Quantidade de minutos distintos no dia. |
+| `duplicate_measurements` | Quantidade de registros além do primeiro para um mesmo minuto. |
+| `missing_minutes` | Diferença entre 1.440 e os minutos distintos, limitada a zero. |
+
+Mais detalhes estão em [docs/qualidade-dos-dados.md](docs/qualidade-dos-dados.md).
+
+## Tecnologias
 
 - Python
 - pandas e NumPy
 - Streamlit
 - Plotly
-- scikit-learn (utilizado pelo detector complementar Isolation Forest)
+- scikit-learn
 - pytest
+- GitHub Actions para execução automatizada dos testes
 
-As dependências gerais estão em [`requirements.txt`](requirements.txt). O arquivo [`requirements-freeze.txt`](requirements-freeze.txt) registra versões para reprodução do ambiente utilizado no desenvolvimento. Para reproduzir os experimentos, prefira instalar a versão congelada das dependências.
+As dependências principais estão em [requirements.txt](requirements.txt). O arquivo [requirements-freeze.txt](requirements-freeze.txt) registra as versões do ambiente utilizado no desenvolvimento.
 
-## 3. Estrutura do repositório
+## Estrutura do repositório
 
 ```text
 tcc-deteccao-anomalias/
- ├── data/
- │   ├── raw/                    # Dataset bruto (não versionado)
- │   └── processed/              # Dataset diário processado
- ├── pages/
- │   └── 1_Avaliacao.py          # Página de avaliação experimental
- ├── src/
- │   ├── preprocessing.py        # Preparação e agregação dos dados
- │   ├── detectors.py            # Métodos estatísticos de detecção
- │   ├── injection.py            # Injeção de anomalias sintéticas
- │   ├── metrics.py              # Métricas de avaliação
- │   └── isolation_forest.py     # Detector complementar
- ├── tests/                      # Testes automatizados
- ├── app.py                      # Aplicação Streamlit
- ├── process_data.py             # Execução do pré-processamento
- ├── run_experiments.py           # Experimento em lote
- ├── run_zscore.py                # Execução auxiliar do Z-score
- ├── run_isolation_forest.py      # Execução auxiliar do Isolation Forest
- ├── compare_detectors.py         # Comparação auxiliar de resultados
- ├── requirements.txt             # Dependências gerais
- ├── requirements-freeze.txt      # Versões congeladas
- └── pytest.ini                   # Configuração dos testes
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+├── data/
+│   ├── raw/                       # Dataset bruto (não versionado)
+│   └── processed/                 # CSV diário processado
+├── docs/
+│   └── qualidade-dos-dados.md
+├── pages/
+│   └── 1_Avaliacao.py             # Avaliação experimental
+├── src/
+│   ├── preprocessing.py           # Preparação e agregação
+│   ├── detectors.py               # Detectores estatísticos
+│   ├── injection.py               # Injeção de anomalias
+│   ├── metrics.py                 # Métricas
+│   └── isolation_forest.py        # Detector complementar
+├── tests/                         # Testes automatizados
+├── app.py                         # Dashboard histórico
+├── process_data.py                # Pipeline de pré-processamento
+├── run_experiments.py             # Experimentos repetidos em lote
+├── requirements.txt
+├── requirements-freeze.txt
+└── pytest.ini
 ```
 
-Os diretórios e arquivos gerados durante a execução podem variar conforme os scripts utilizados. Dados brutos e resultados experimentais não são versionados pelo Git, conforme as regras do `.gitignore`.
-
-## 4. Requisitos
+## Requisitos
 
 - Git;
-- Python. O ambiente documentado no trabalho acadêmico utiliza Python 3.14.2;
+- Python 3.12 ou 3.14;
 - pip;
-- conexão com a internet para obter o dataset e instalar as dependências.
+- conexão com a internet para instalar as dependências e baixar o dataset.
 
-A compatibilidade com outras versões do Python não é garantida por esta documentação. Para reproduzir o ambiente registrado, utilize as versões indicadas em `requirements-freeze.txt`.
+## Instalação
 
-## 5. Instalação
-
-### 5.1 Clonar o repositório
+### 1. Clonar o repositório
 
 ```bash
 git clone https://github.com/caio-dsc/tcc-deteccao-anomalias.git
 cd tcc-deteccao-anomalias
 ```
 
-### 5.2 Criar e ativar um ambiente virtual
+### 2. Criar e ativar o ambiente virtual
 
 **Windows (PowerShell):**
 
@@ -113,136 +136,122 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### 5.3 Instalar as dependências
-
-Para uma instalação com as dependências gerais:
+### 3. Instalar as dependências
 
 ```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Para reproduzir as versões congeladas do ambiente registrado no projeto, utilize `requirements-freeze.txt` em vez de `requirements.txt`:
+Para reproduzir exatamente o conjunto de versões registrado durante o desenvolvimento, use o arquivo congelado em vez de `requirements.txt`:
 
 ```bash
 pip install -r requirements-freeze.txt
 ```
 
-## 6. Obtenção e preparação dos dados
+## Obtenção e processamento dos dados
 
-O projeto utiliza o conjunto **Individual Household Electric Power Consumption**, disponibilizado pelo UCI Machine Learning Repository. O arquivo bruto não é armazenado no GitHub por causa de seu tamanho.
-
-1. Acesse a [página do dataset na UCI](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption).
-2. Baixe o conjunto de dados e extraia o arquivo `household_power_consumption.txt`.
-3. Crie o diretório `data/raw/`, caso ainda não exista.
-4. Coloque o arquivo bruto neste caminho:
-
-```text
-data/raw/household_power_consumption.txt
-```
-
-5. Na raiz do repositório, execute:
+1. Acesse o [dataset na UCI](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption).
+2. Baixe e extraia `household_power_consumption.txt`.
+3. Coloque o arquivo em `data/raw/household_power_consumption.txt`.
+4. Na raiz do repositório, execute:
 
 ```bash
 python process_data.py
 ```
 
-O processamento gera:
+O CSV diário será gravado em `data/processed/consumo_diario.csv`. O terminal apresenta um resumo de registros brutos, válidos, descartados, timestamps repetidos e dias completos/parciais.
 
-```text
-data/processed/consumo_diario.csv
-```
+## Executar o dashboard
 
-O CSV diário contém as seguintes colunas:
-
-| Coluna | Descrição |
-|---|---|
-| `date` | Data de referência. |
-| `consumption_kwh` | Consumo diário calculado em kWh. |
-| `valid_measurements` | Quantidade de medições válidas utilizadas no dia. |
-| `coverage` | Proporção de medições válidas em relação às 1.440 esperadas. |
-| `data_quality` | Classificação do dia como `complete` ou `partial`. |
-
-O processamento converte a potência ativa de kW em energia por intervalo de um minuto (kWh) e agrega os valores por data. Na implementação atual, dias com menos de 1.440 medições válidas são classificados como parciais.
-
-## 7. Executar a aplicação
-
-Depois de gerar `data/processed/consumo_diario.csv`, inicie o dashboard a partir da raiz do projeto:
+Depois de gerar o CSV processado:
 
 ```bash
 streamlit run app.py
 ```
 
-O Streamlit exibirá no terminal o endereço local para abrir a aplicação no navegador. A página principal apresenta a série histórica e permite selecionar período, método e parâmetros de detecção. A página **Avaliação** permite configurar e executar o experimento com anomalias sintéticas.
+O Streamlit exibirá o endereço local para abrir o dashboard no navegador.
 
-Se a aplicação informar que o arquivo `data/processed/consumo_diario.csv` não foi encontrado, execute primeiro o pré-processamento descrito na seção anterior.
+Na página histórica, a detecção é calculada sobre a série completa antes da aplicação do filtro de datas. Isso preserva o histórico anterior necessário no início do período exibido. Dias parciais são mostrados separadamente e não são sinalizados pelos métodos estatísticos.
 
-## 8. Executar os experimentos em lote
+## Avaliação experimental
 
-Com o CSV processado disponível, execute:
+A avaliação em lote utiliza um protocolo cronológico:
+
+1. seleciona somente dias completos;
+2. reserva os primeiros 40% dos dias completos para calibração, respeitando o mínimo de 30 observações;
+3. utiliza os dias restantes como conjunto de teste;
+4. injeta anomalias somente no conjunto de teste;
+5. calcula referências móveis sobre a série original, sem as alterações sintéticas e usando apenas observações anteriores;
+6. calcula os quartis do IQR exclusivamente no período de calibração;
+7. compara todos os métodos sobre as mesmas observações do teste.
+
+Por padrão, o script executa 30 rodadas com sementes consecutivas a partir de 42, inserindo 40 anomalias por rodada, com 50% de picos e intensidade moderada.
+
+Execute:
 
 ```bash
 python run_experiments.py
 ```
 
-O script atual injeta 40 anomalias sintéticas, utiliza semente `42` e intensidade `moderate`, executa as configurações definidas no próprio script e salva a tabela de resultados em:
-
-```text
-results/resultados.csv
-```
-
-O experimento pode ser reproduzido mantendo a mesma base, o mesmo código e os mesmos parâmetros. Para alterar quantidade, intensidade, semente ou parâmetros dos detectores, edite as configurações de `run_experiments.py` ou utilize os controles disponíveis na página de avaliação do dashboard.
-
-## 9. Executar os testes
-
-Na raiz do repositório, com o ambiente virtual ativado, execute:
+Parâmetros podem ser configurados pela linha de comando:
 
 ```bash
-pytest -q
+python run_experiments.py --runs 30 --seed 42 --anomalies 40
+python run_experiments.py --runs 50 --seed 100 --anomalies 40 --intensity strong
+python run_experiments.py --runs 30 --calibration-fraction 0.5
 ```
 
-O comando executa a suíte automatizada disponível em `tests/` e apresenta o resumo dos testes aprovados ou com falha.
+Os resultados são gravados em:
 
-## 10. Métricas utilizadas
+- `results/resultados_por_execucao.csv`: métricas de cada método em cada rodada;
+- `results/resultados.csv`: média e desvio-padrão das métricas por configuração.
+
+A página **Avaliação dos Detectores** executa uma rodada com parâmetros interativos e apresenta as matrizes de confusão, métricas e anomalias inseridas.
+
+## Métricas
 
 | Métrica | Interpretação |
 |---|---|
-| Precisão | Proporção dos alertas emitidos que correspondem a anomalias injetadas. |
-| Revocação | Proporção das anomalias injetadas que foram identificadas. |
+| Precisão | Proporção dos alertas que correspondem a anomalias inseridas. |
+| Revocação | Proporção das anomalias inseridas que foram identificadas. |
 | F1-score | Média harmônica entre precisão e revocação. |
-| FPR | Proporção de observações normais sinalizadas incorretamente. |
+| FPR | Proporção dos registros normais classificados incorretamente como anomalia. |
 
-As métricas devem ser interpretadas em conjunto com o tamanho do conjunto avaliado e a quantidade de anomalias elegíveis. Um resultado de uma única execução não representa, por si só, a variabilidade do método.
+Os experimentos repetidos apresentam média e desvio-padrão para cada métrica. As contagens da matriz de confusão também são registradas por execução.
 
-## 11. Limitações conhecidas
+## Testes automatizados
 
-O projeto é um protótipo acadêmico e possui limitações que precisam ser consideradas na interpretação dos resultados:
+Execute localmente:
 
-- o dataset representa uma única residência e um período histórico específico;
-- não há rótulos reais que confirmem anomalias no consumo;
-- a avaliação quantitativa utiliza anomalias sintéticas, que não reproduzem necessariamente eventos reais;
-- na implementação atual, os métodos podem ser avaliados sobre quantidades diferentes de observações, pois as janelas móveis exigem histórico disponível;
-- os valores sintéticos podem influenciar referências estatísticas posteriores e os quartis usados pelo IQR;
-- os resultados de uma única semente não permitem estimar a variabilidade entre execuções.
+```bash
+python -m pytest tests/ -q
+```
 
-Essas limitações orientam as próximas melhorias: validação da qualidade temporal dos dados, padronização do conjunto de avaliação, repetição dos experimentos com sementes diferentes e validação futura com dados reais rotulados.
+A integração contínua do GitHub Actions executa a suíte em Python 3.12 e 3.14 a cada push nas branches configuradas e em Pull Requests direcionados à branch principal.
 
-## 12. Próximas melhorias
+## Limitações conhecidas
 
-O desenvolvimento segue uma sequência incremental:
+- O dataset representa uma única residência, em um período histórico específico.
+- Não há rótulos reais de anomalias na base original.
+- As anomalias inseridas são artificiais e não representam necessariamente todos os eventos reais.
+- A validação experimental ainda depende do protocolo sintético; é necessária validação futura com dados reais rotulados.
+- A regra de completude considera 1.440 minutos por dia. O tratamento explícito de dias de 23 ou 25 horas exigiria informação temporal/fuso validada.
+- O IQR usa a distribuição do período de calibração; o dashboard histórico utiliza a distribuição dos dias completos disponíveis para análise retrospectiva.
 
-1. aprimorar a documentação e a reprodutibilidade;
-2. validar a integridade dos registros temporais e o tratamento de duplicatas;
-3. aperfeiçoar os detectores e seus parâmetros;
-4. padronizar a avaliação experimental e medir a variabilidade;
-5. evoluir a interface e a exportação dos resultados;
-6. ampliar os testes automatizados e integrar execução contínua;
-7. publicar uma versão estável após validação.
+## Trabalhos futuros
 
-## 13. Referência do conjunto de dados
+- Validar os detectores com dados reais rotulados.
+- Avaliar outras residências e períodos.
+- Investigar sazonalidade, dias úteis, finais de semana e variáveis climáticas.
+- Comparar os métodos estatísticos com Isolation Forest sob o mesmo protocolo.
+- Estudar calibração adaptativa e limiares por contexto.
+- Ampliar testes de integração, cobertura e monitoramento da aplicação.
 
-HEBRAIL, Georges; BERARD, Alice. **Individual Household Electric Power Consumption**. UCI Machine Learning Repository, 2006. DOI: [10.24432/C58K54](https://doi.org/10.24432/C58K54).
+## Referência do dataset
+
+HEBRAIL, Georges; BERARD, Alice. *Individual Household Electric Power Consumption*. UCI Machine Learning Repository, 2006. DOI: [10.24432/C58K54](https://doi.org/10.24432/C58K54).
 
 ---
 
-Projeto desenvolvido para fins acadêmicos. Os resultados apresentados pelo sistema dependem da qualidade dos dados, dos parâmetros escolhidos e do protocolo experimental utilizado.
+Projeto desenvolvido para fins acadêmicos. Alertas e métricas devem ser interpretados de acordo com a qualidade dos dados e o protocolo experimental descrito.
